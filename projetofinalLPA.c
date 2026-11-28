@@ -2,13 +2,15 @@
 #include <stdlib.h> /*Biblioteca para memoria dinamica*/
 #include <string.h> /*Biblioteca para buscar nomes e validar textos*/
 #include <time.h> /*Biblioteca para adicionar data e hora nos arquivos*/
+#include <limits.h> /*Limite de capacidade*/
+#include <stdint.h> /*SIZE_MAX*/
 
 /*Função para calculo de media*/
     float calcularMedia(float n1, float n2){
         return (n1 + n2)/2;
     }
 
-    
+
 /*Definir uma struct para armazenar os dados do aluno em um mesmo ambiente e utilizando o termo "Aluno" para se referir a struct mais para frente*/
 typedef struct{
     char nome[51];
@@ -27,6 +29,31 @@ void limpezaBuffer(void){
     int c;
     while ((c = getchar()) != '\n' && c != EOF){
     }
+}
+
+/* Item 2 - Alocacao dinamica: aumenta o vetor somente quando estiver cheio. */
+int garantirCapacidade(ALUNO **alunos, int qtd, int *capacidade){
+    if(qtd < *capacidade){
+        return 1;
+    }
+
+    /* Evita estouro ao dobrar a capacidade e calcular os bytes. */
+    if(*capacidade <= 0 || *capacidade > INT_MAX / 2 ||
+       (size_t)(*capacidade) > SIZE_MAX / (2 * sizeof(ALUNO))){
+        printf("Nao e possivel aumentar a capacidade.\n");
+        return 0;
+    }
+
+    int novaCapacidade = *capacidade * 2;
+    ALUNO *temporario = realloc(*alunos, (size_t)novaCapacidade * sizeof(ALUNO));
+    if(temporario == NULL){
+        printf("Erro ao aumentar a memoria.\n");
+        return 0;
+    }
+
+    *alunos = temporario;
+    *capacidade = novaCapacidade;
+    return 1;
 }
 
 /*Funcao para preencher o cadastro, utilizado ao selecionar a opcao 1*/
@@ -226,19 +253,22 @@ void carregarAlunos(ALUNO **alunos, int *qtd, int *capacidade){
                        temp.nome, temp.curso, &temp.matricula,
                        &temp.n1, &temp.n2, &temp.frequencia) == 6){
 
-                /*Vetor cheio: o crescimento do vetor (realloc) e do item 2 (Andre).
-                  Ate la, a leitura para aqui para nao escrever fora da memoria.*/
-                if (*qtd == *capacidade){
-                    printf("Vetor cheio: registros restantes nao foram carregados.\n");
+                /* Verifica se existe espaco no vetor para armazenar o aluno.
+                Caso o vetor esteja cheio, a funcao aumenta sua capacidade
+                utilizando realloc. Se houver espaco ou o aumento ocorrer
+                com sucesso, o aluno e armazenado na proxima posicao. */
+                
+                if (!garantirCapacidade(alunos, *qtd, capacidade)){ 
+                    printf("Carregamento interrompido por falta de memoria.\n");
                     break;
                 }
 
-                (*alunos)[*qtd] = temp;
-                (*qtd)++;
+                    (*alunos)[*qtd] = temp;
+                    (*qtd)++;
             }
-            else{
-                printf("Linha ignorada (formato invalido): %s", linha);
-            }
+                else{
+                    printf("Linha ignorada (formato invalido): %s", linha);
+                }
         }
     }
                 fclose(arquivo);
@@ -262,104 +292,154 @@ escreve tudo na tela*/
 /*Funcao para alterar o cadastro dos alunos, semelhante a de cadastrar, mas com*/
     void alterarAlunos(ALUNO alunos[], int qtd){
 
-        int indice; /*Variavel que encontra o aluno a ser alterado */
-        int matriculaNova; /*Variavel que recebe a nova matricula*/
-        int validacao; /*Variavel que encerra o loop caso a matricula nova seja valida*/
+    int indice = -1; /*Variavel que encontra o aluno a ser alterado*/
+    int opcao;
+    int matricula;
+    int matriculaNova; /*Variavel que recebe a nova matricula*/
+    int validacao; /*Variavel que encerra o loop caso a matricula nova seja valida*/
+    int iguais;
+    char nome[51];
 
-        FILE *arquivo;
+    FILE *arquivo;
 
-            printf("Digite o indice do aluno que deseja alterar: ");
-            scanf("%d", &indice);
+    printf("\nBuscar aluno para alterar:\n");
+    printf("1 - Buscar pela matricula\n");
+    printf("2 - Buscar pelo nome\n");
+    printf("Escolha uma opcao: ");
+    scanf("%d", &opcao);
 
-        if(indice < 0 || indice >= qtd){ /*Condicao para validar o indice*/
+    switch(opcao){
 
-            printf("Indice invalido!\n"); 
-            return;
+        case 1:
+            printf("Digite a matricula do aluno: ");
+            scanf("%d", &matricula);
 
-        }
+            for(int i = 0; i < qtd; i++){
 
+                if(alunos[i].matricula == matricula){
+                    indice = i;
+                    break;
+                }
+            }
+            break;
+
+        case 2:
             limpezaBuffer();
-            /*Mesmo registro do cadastro com as mesmas condicoes*/
-            printf("Digite nome correto: ");
-            scanf("%50[^\n]", alunos[indice].nome);
 
-            limpezaBuffer();
+            printf("Digite o nome do aluno: ");
+            scanf("%50[^\n]", nome);
 
-            printf("Digite o curso correto: ");
-            scanf("%30[^\n]", alunos[indice].curso);
+            for(int i = 0; i < qtd; i++){
 
-            do{ 
+                iguais = 1;
 
-                validacao = 0;
+                for(int j = 0; nome[j] != '\0' && alunos[i].nome[j] != '\0'; j++){
 
-                printf("Digite a matricula correta: ");
-                scanf("%d", &matriculaNova);
-
-                for(int i = 0; i < qtd; i++){ 
-
-                    if(i != indice && alunos[i].matricula == matriculaNova){
-                        validacao = 1;
-                        printf("Essa matricula ja existe! Tente novamente.\n");
+                    if(nome[j] != alunos[i].nome[j]){
+                        iguais = 0;
                         break;
                     }
                 }
-            }while(validacao == 1);
 
-            alunos[indice].matricula = matriculaNova;
-
-            do{ 
-            printf("Digite a primeira nota (0 a 10): ");
-            scanf("%f", &alunos[indice].n1);
-
-            if(alunos[indice].n1 < 0 || alunos[indice].n1 > 10){
-             printf("Nota invalida!\n");
-            }
-
-            }while(alunos[indice].n1 < 0 || alunos[indice].n1 > 10);
-
-            limpezaBuffer();
-
-            do{
-            printf("Digite a segunda nota (0 a 10): ");
-            scanf("%f", &alunos[indice].n2);
-
-            if(alunos[indice].n2 < 0 || alunos[indice].n2 > 10){
-             printf("Nota invalida!\n");
-            }
-
-            }while(alunos[indice].n2 < 0 || alunos[indice].n2 > 10);
-
-            do{
-                printf("Digite a frequencia (0 a 100): ");
-                scanf("%f", &alunos[indice].frequencia);
-
-                if(alunos[indice].frequencia < 0 || alunos[indice].frequencia > 100){
-                    printf("Frequencia invalida!\n");
+                if(iguais == 1 && strlen(nome) == strlen(alunos[i].nome)){
+                    indice = i;
+                    break;
                 }
+            }
+            break;
 
-            }while(alunos[indice].frequencia < 0 || alunos[indice].frequencia > 100);
-
-            arquivo = fopen("alunos.txt", "w"); /*reescreve o arquivo com as informacoes novas*/
-
-        if(arquivo == NULL){
-            printf("Erro ao abrir o arquivo!\n");
+        default:
+            printf("Opcao invalida!\n");
             return;
+    }
+
+    if(indice == -1){
+        printf("Aluno nao encontrado!\n");
+        return;
+    }
+
+    limpezaBuffer();
+    /*Mesmo registro do cadastro com as mesmas condicoes*/
+    printf("Digite nome correto: ");
+    scanf("%50[^\n]", alunos[indice].nome);
+
+    limpezaBuffer();
+
+    printf("Digite o curso correto: ");
+    scanf("%30[^\n]", alunos[indice].curso);
+
+    do{
+
+        validacao = 0;
+
+        printf("Digite a matricula correta: ");
+        scanf("%d", &matriculaNova);
+
+        for(int i = 0; i < qtd; i++){
+
+            if(i != indice && alunos[i].matricula == matriculaNova){
+                validacao = 1;
+                printf("Essa matricula ja existe! Tente novamente.\n");
+                break;
+            }
+        }
+    }while(validacao == 1);
+
+    alunos[indice].matricula = matriculaNova;
+
+    do{
+        printf("Digite a primeira nota (0 a 10): ");
+        scanf("%f", &alunos[indice].n1);
+
+        if(alunos[indice].n1 < 0 || alunos[indice].n1 > 10){
+            printf("Nota invalida!\n");
         }
 
-        for(int i = 0; i < qtd; i++){ /*Loop que reescreve todas as informacoes ja contendo as informacoes alteradas*/
+    }while(alunos[indice].n1 < 0 || alunos[indice].n1 > 10);
 
-            fprintf(arquivo, "%s;", alunos[i].nome);
-            fprintf(arquivo, "%s;", alunos[i].curso);
-            fprintf(arquivo, "%d;", alunos[i].matricula);
-            fprintf(arquivo, "%f;", alunos[i].n1);
-            fprintf(arquivo, "%f;", alunos[i].n2);
-            fprintf(arquivo, "%f\n", alunos[i].frequencia);
+    limpezaBuffer();
 
+    do{
+        printf("Digite a segunda nota (0 a 10): ");
+        scanf("%f", &alunos[indice].n2);
+
+        if(alunos[indice].n2 < 0 || alunos[indice].n2 > 10){
+            printf("Nota invalida!\n");
         }
 
-            fclose(arquivo);
+    }while(alunos[indice].n2 < 0 || alunos[indice].n2 > 10);
 
-            printf("Aluno alterado com sucesso.\n");
+    do{
+        printf("Digite a frequencia (0 a 100): ");
+        scanf("%f", &alunos[indice].frequencia);
+
+        if(alunos[indice].frequencia < 0 || alunos[indice].frequencia > 100){
+            printf("Frequencia invalida!\n");
+        }
+
+    }while(alunos[indice].frequencia < 0 || alunos[indice].frequencia > 100);
+
+    arquivo = fopen("alunos.txt", "w"); /*reescreve o arquivo com as informacoes novas*/
+
+    if(arquivo == NULL){
+        printf("Erro ao abrir o arquivo!\n");
+        return;
+    }
+
+    for(int i = 0; i < qtd; i++){ /*Loop que reescreve todas as informacoes ja contendo as informacoes alteradas*/
+
+        fprintf(arquivo, "%s;", alunos[i].nome);
+        fprintf(arquivo, "%s;", alunos[i].curso);
+        fprintf(arquivo, "%d;", alunos[i].matricula);
+        fprintf(arquivo, "%f;", alunos[i].n1);
+        fprintf(arquivo, "%f;", alunos[i].n2);
+        fprintf(arquivo, "%f\n", alunos[i].frequencia);
+
+    }
+
+    fclose(arquivo);
+
+    printf("Aluno alterado com sucesso.\n");
 }
 /*Funcao para excluir um registro*/
 void excluirAluno(ALUNO alunos[], int *qtd){
@@ -546,6 +626,11 @@ void gerarRelatorio(ALUNO alunos[], int qtd){
 /*Menu switch, a variável opcao define qual 'case' estará sendo executada e o default informa o usuário do erro cometido.*/
     switch(opcao){
         case 1:
+
+            /* Pode atualizar o endereco de alunos; fazer antes de cadastrar. */
+            if(!garantirCapacidade(&alunos, qtd, &capacidade)){
+                break;
+            }
 
             arquivo = fopen("alunos.txt", "a"); /*Abre o arquivo alunos.txt para que insira novos dados de alunos no relatorio*/
 
